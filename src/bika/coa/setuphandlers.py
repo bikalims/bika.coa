@@ -1,7 +1,10 @@
+ # -*- coding: utf-8 -*-
+
+from Products.CMFCore.utils import getToolByName
 from bika.coa import PRODUCT_NAME
 from bika.coa import PROFILE_ID
 from bika.coa import logger
-from Products.CMFCore.utils import getToolByName
+from bika.lims import api
 
 
 def pre_install(portal_setup):
@@ -37,5 +40,29 @@ def post_install(portal_setup):
         pc.addIndex('getSupplier', 'FieldIndex')
         pc.addColumn('getSupplier')
         pc.manage_reindexIndex('getSupplier')
+    add_results_report_extras_behavior(portal)
+    add_method_supplier_behavior(portal)
 
     logger.info("{} post-install handler [DONE]".format(PRODUCT_NAME.upper()))
+
+
+def add_results_report_extras_behavior(portal):
+    """Add IExtendedResultsReport behavior to ResultsReport."""
+    type_name = 'ResultsReport'
+    behavior_name = 'bika.coa.extenders.arreport.IExtendedResultsReport'
+
+    fti = api.get_tool('portal_types')[type_name]
+    behaviors = list(fti.behaviors)
+    if behavior_name not in behaviors:
+        behaviors.append(behavior_name)
+        fti.behaviors = tuple(behaviors)
+
+
+def add_method_supplier_behavior(portal):
+    """Enable Supplier on DX Methods without replacing existing behaviors."""
+    fti = getToolByName(portal, "portal_types").get("Method")
+    if fti is None or fti.meta_type != "Dexterity FTI":
+        return
+    behavior_name = "bika.coa.method_supplier"
+    if behavior_name not in fti.behaviors:
+        fti.behaviors = tuple(fti.behaviors) + (behavior_name,)

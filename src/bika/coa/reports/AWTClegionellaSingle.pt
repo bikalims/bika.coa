@@ -69,6 +69,7 @@
      .report table.noborder td, .report table.noborder th { border: none; }
      .report table.nopadding td { padding: 0; }
      .report table td.label { padding-right: 0.3rem; font-weight: bold; }
+     .report .inline-label { padding-right: 0.3rem; font-weight: bold; }
      .report table.range-table td { padding: 0 0.3rem 0 0; border: none; }
      .report .section-header h1 { font-size: 175%; }
      .report .section-header img.logo {
@@ -93,6 +94,10 @@
      .report .section-footer #footer-contacts {
        margin-top: 3mm;
      }
+     .report a {
+       color: inherit;
+       text-decoration: none;
+     }
 
      <tal:block condition="python:content_width and content_height">
      <tal:block condition="python:all([content_width, content_height])"
@@ -106,6 +111,9 @@
      .report .section-resultsinterpretation img {
        max-width: <tal:t replace="python:'{:.2f}mm'.format(cw)"/>;
        max-height: <tal:t replace="python:'{:.2f}mm'.format(ch * 0.75)"/>;
+     }
+     .report .section-resultsinterpretation h5 {
+        font-size: 140%; margin-bottom: 0;
      }
      </tal:block>
      @page {
@@ -164,22 +172,30 @@
                 </div>
                 <div class="lab-city">
                     <span tal:condition="laboratory/PhysicalAddress/city|nothing">
-                      <span tal:condition="laboratory/PhysicalAddress/state|nothing">
+                      <span tal:condition="laboratory/PhysicalAddress/subdivision1|nothing">
                         <span tal:replace="string:${laboratory/PhysicalAddress/city|nothing},"/>
                       </span>
-                      <span tal:condition="not: laboratory/PhysicalAddress/state|nothing">
+                      <span tal:condition="not: laboratory/PhysicalAddress/subdivision1|nothing">
                         <span tal:replace="string:${laboratory/PhysicalAddress/city|nothing}"/>
                       </span>
                     </span>
-                    <span tal:replace="string:${laboratory/PhysicalAddress/state|nothing}"/>
+                    <span tal:replace="laboratory/PhysicalAddress/subdivision1|nothing"/>
                     <span tal:replace="laboratory/PostalAddress/zip|nothing"/>
                 </div>
                 <div class="lab-country">
                   <div tal:replace="laboratory/PostalAddress/country|nothing"></div>
                 </div>
               </div>
+              <div class="lab-email" tal:condition="laboratory/email|nothing">
+                <a tal:content="laboratory/email"
+                   tal:attributes="href string:mailto:${laboratory/email}"></a>
+              </div>
             </address>
           <!-- Header Left -->
+            <div class="inline-label">
+              <span class="label" >Date</span>
+              <span tal:content="python:view.to_localized_time(model.DatePublished or view.timestamp)"></span>
+            </div>
         </div>
     </div>
   </tal:render>
@@ -190,27 +206,29 @@
   <div class="row section-info no-gutters">
     <div class="w-100">
       <!-- Client Info -->
-      <table class="table table-sm table-condensed w-100 noborder">
+      <table class="table table-sm table-condensed w-100 noborder" style="margin-bottom: 0 !important">
         <colgroup>
           <col style="width: 12%;">
-          <col style="width: 38%">
-          <col style="width: 13%">
-          <col style="width: 37%">
+          <col style="width: 36%">
+          <col style="width: 16%">
+          <col style="width: 34%">
         </colgroup>
         <tr>
-          <td class="text-left" colspan="2" rowspan="2">
+          <td class="text-left" colspan="2">
               <h1 name='coa_num' tal:content="python: coa_num" style="font-size:180% !important"/>
           </td>
-          <td class="label" >Date</td>
-          <td tal:content="python:view.to_localized_date(model.DatePublished or view.timestamp)"></td>
-        </tr>
-        <tr>
           <td class="text-left label">Batch ID</td>
-          <td class="text-left"><span tal:content="batch/getId" /></td>
+          <td class="text-left">
+            <a tal:content="batch/getId"
+               tal:attributes="href batch/absolute_url"></a>
+          </td>
         </tr>
         <tr>
           <td class="text-left label">Project ID</td>
-          <td class="text-left"><span tal:content="batch/ClientBatchID" /></td>
+          <td class="text-left">
+            <a tal:content="batch/ClientBatchID"
+               tal:attributes="href batch/absolute_url"></a>
+          </td>
           <td class="text-left label" i18n:translate="">Sample ID</td>
           <td class="text-left">
             <a tal:content="model/getId"
@@ -219,6 +237,10 @@
           </td>
         </tr>
       </table>
+      <div class="contact-email" tal:condition="contact/EmailAddress|nothing">
+        <a tal:content="contact/EmailAddress"
+           tal:attributes="href string:mailto:${contact/EmailAddress}"></a>
+      </div>
     </div>
     <!-- Clear Floats
          https://github.com/Kozea/WeasyPrint/issues/36
@@ -257,16 +279,16 @@
 
         <table class="table table-sm table-condensed">
           <tr>
-            <td class="label" i18n:translate="">Sample Type</td>
-            <td tal:content="model/SampleType/title|nothing"></td>
-            <td class="label" i18n:translate="">Date Sampled</td>
-            <td tal:content="python:view.to_localized_date(model.DateReceived)"></td>
+            <td class="label" i18n:translate="" style="border-top: none">Sample Type</td>
+            <td  style="border-top: none" tal:content="model/SampleType/title|nothing"></td>
+            <td  style="border-top: none" class="label" i18n:translate="">Date Sampled</td>
+            <td  style="border-top: none" tal:content="python:view.to_localized_time(model.DateSampled)"></td>
           </tr>
           <tr>
             <td class="label" i18n:translate="">Sample Point</td>
             <td tal:content="model/SamplePointTitle|nothing"></td>
             <td class="label" i18n:translate="">Date Received</td>
-            <td tal:content="python:view.to_localized_date(model.DateReceived)"></td>
+            <td tal:content="python:view.to_localized_time(model.DateReceived)"></td>
           </tr>
           <tr>
             <td class="label" i18n:translate="">Registration Number</td>
@@ -280,7 +302,7 @@
             <td class="label" i18n:translate="">Specification</td>
             <td tal:content="spec/contextual_title|nothing"></td>
             <td class="label" i18n:translate="">Date Analysed</td>
-            <td tal:content="python:view.get_last_analyzed_date(model)"></td>
+            <td tal:content="python:view.get_last_analyzed_date(model, include_time=True)"></td>
           </tr>
         </table>
       </div>
@@ -334,7 +356,10 @@
                     <span class="units" tal:content="structure python:model.get_formatted_unit(analysis)"></span>
                   </td>
                   <td class="text-muted font-italic">
-                    <span class="text-center">MDL</span>
+                    <span class="text-center"
+                          tal:content="python:view.get_analysis_detection_limit(
+                            analysis, default=''
+                          )"/>
                   </td>
                   <td class="specs">
                     <span tal:content="python:'(RT)' if model.is_retest(analysis) else ''"></span>
@@ -351,25 +376,12 @@
     </div>
   </tal:render>
 
-  <tal:render condition="python:True">
-    <div class="row section-resultsinterpretation no-gutters"
-         tal:define="methods python:view.get_methods_instructions(model);
-		     ris python:model.get_resultsinterpretation();
-		     has_ri python:any(map(lambda r: r.get('richtext'), ris));">
-      <!--  METHOD -->
-      <div class="" tal:condition="methods">
-        <h1 i18n:translate="">Method</h1>
-        <tal:ri repeat="method methods">
-          <div class="" tal:replace="structure method|nothing"></div>
-        </tal:ri>
-      </div>
-      <!--  REMARKS -->
-      <div class="" tal:condition="has_ri">
-        <h1 i18n:translate>Remarks</h1>
-	<div class="">
-           <tal:ri repeat="ri ris">
-             <div class="" tal:content="structure ri/richtext|nothing"></div>
-           </tal:ri>
+  <tal:render condition="batch/COARemarks|nothing">
+    <div class="row section-resultsinterpretation no-gutters">
+      <!--  COA REMARKS -->
+      <div class="">
+        <div class="">
+             <div class="" tal:replace="structure batch/COARemarks"></div>
         </div>
       </div>
     </div>

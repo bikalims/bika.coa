@@ -11,11 +11,12 @@
       permission="zope2.View"
       />
 
-  <!-- Set overrides folder for Just-a-Bunch-Of-Templates product -->
-  <include package="z3c.jbot" file="meta.zcml" />
-
-  <browser:jbot
-      directory="overrides"
+  <!-- Time-series resources for SENAITE Impress reports -->
+  <browser:viewlet
+      name="bika.coa.timeseries.resources"
+      manager="senaite.impress.browser.viewlets.interfaces.IPublishCustomHtmlHeadViewlets"
+      template="templates/timeseries_resources.pt"
+      permission="zope2.View"
       layer="bika.coa.interfaces.IBikaCOALayer"
       />
 

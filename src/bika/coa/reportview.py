@@ -10,6 +10,7 @@ from zope.component._api import getAdapters
 
 from bika.coa import _
 from bika.coa import logger
+from bika.coa.extenders.methodsupplier import get_method_supplier
 from bika.coa.vocabulary import SEXES
 
 from bika.lims import api
@@ -25,7 +26,7 @@ from bika.lims.interfaces import (
 )
 from bika.lims.catalog import SETUP_CATALOG
 from bika.lims.content.analysisspec import ResultsRangeDict
-from bika.lims.idserver import generateUniqueId
+from bika.coa.idserver import get_coa_number
 from bika.lims.interfaces import IDuplicateAnalysis
 from bika.lims.utils.analysis import format_uncertainty
 from bika.lims.workflow import getTransitionUsers
@@ -307,7 +308,7 @@ class ReportView(object):
 
     def is_analysis_method_subcontracted(self, analysis):
         if analysis.Method:
-            if analysis.Method.Supplier:
+            if get_method_supplier(analysis.Method):
                 return True
         return False
 
@@ -415,15 +416,6 @@ class ReportView(object):
 
     def get_legionella_analyses(self, model):
         return self.get_analyses_by(model)
-        new_analyses = []
-        legionella_analyses = ["legionella identification",
-                               "legionella count",
-                               "total volume filtered",
-                               "legionella detection"]
-        for analysis in analyses:
-            if analysis.title.lower() in legionella_analyses:
-                new_analyses.append(analysis)
-        return new_analyses
 
     def get_incubatedfrom(self, model):
         analyses = self.get_analyses(model)
@@ -434,7 +426,147 @@ class ReportView(object):
                 break
         return title
 
-    def get_last_analyzed_date(self, model):
+    def get_legionella_analysis(self, model, title=None, keyword=None):
+      """Return the analysis matching a keyword or title."""
+      normalize = lambda value: "".join(
+          char for char in (value or "").lower() if char.isalnum()
+      )
+      title = normalize(title)
+      keyword = normalize(keyword)
+      for analysis in self.get_analyses_by(model):
+          analysis_keyword = normalize(
+              api.safe_getattr(analysis, "Keyword", "")
+          )
+          if keyword and analysis_keyword == keyword:
+              return analysis
+          analysis_title = normalize(analysis.title)
+          if title and analysis_title == title:
+              return analysis
+      return None
+
+    def get_legionella_result(self, model, title=None, keyword=None,
+                              default="-"):
+      analysis = self.get_legionella_analysis(
+          model, title=title, keyword=keyword
+      )
+      if not analysis:
+          return default
+
+      result = model.get_formatted_result(analysis)
+      if result in (None, ""):
+          return default
+      return result
+
+    def get_legionella_detection_limit(self, model, default="-"):
+      """Return the lower detection limit for the Legionella analysis."""
+      analysis = self.get_legionella_analysis(
+          model, title="Legionella count", keyword="LegionellaCount"
+      )
+      if not analysis:
+          analysis = self.get_legionella_analysis(
+              model, title="Legionella Detection", keyword="LegionellaID"
+          )
+      if not analysis:
+          return default
+
+      return self.get_analysis_detection_limit(analysis, default=default)
+
+    def get_analysis_detection_limit(self, analysis, default="-"):
+      """Return the lower detection limit configured for an analysis."""
+      if analysis.getResultType() != "numeric":
+          return default
+
+      keyword = api.safe_getattr(analysis, "Keyword", "")
+      if keyword.lower() == "vtotfiltered":
+          return default
+
+      value = analysis.getLowerDetectionLimit()
+      if value in (None, ""):
+          return default
+      return value
+
+    def _format_date_range(self, dates, include_time=False):
+      dates = sorted(filter(None, dates))
+      if not dates:
+          return "-"
+
+      formatter = (
+          self.to_localized_time if include_time else self.to_localized_date
+      )
+      first = formatter(dates[0])
+      last = formatter(dates[-1])
+
+      if first == last:
+          return first
+      return "{} to {}".format(first, last)
+
+    def get_collection_date_range(self, collection, field,
+                                    include_time=False):
+      dates = [
+          getattr(model, field, None)
+          for model in collection
+      ]
+      return self._format_date_range(dates, include_time=include_time)
+
+    def get_collection_analyzed_range(self, collection,
+                                       include_time=False):
+      """Earliest through latest result-capture datetime."""
+      dates = []
+
+      for model in collection:
+          dates.extend([
+              analysis.ResultCaptureDate
+              for analysis in model.Analyses
+              if analysis.ResultCaptureDate
+          ])
+
+      return self._format_date_range(dates, include_time=include_time)
+
+    def get_collection_incubation_range(self, collection,
+                                         include_time=False):
+        """Earliest incubation start through latest incubation end."""
+        starts = []
+        ends = []
+
+        for model in collection:
+          for analysis in self.get_analyses(model):
+              keyword = (analysis.Keyword or "").lower()
+
+              if keyword not in (
+                  "legionellaincubationstart",
+                  "legionellaincubationend",
+              ):
+                  continue
+
+              result = analysis.getResult()
+              if not result:
+                  continue
+
+              try:
+                  value = DateTime(result)
+              except Exception:
+                  logger.warning(
+                      "Cannot parse Legionella incubation datetime: %r",
+                      result,
+                  )
+                  continue
+
+              if keyword == "legionellaincubationstart":
+                  starts.append(value)
+              else:
+                  ends.append(value)
+
+        if not starts and not ends:
+          return "-"
+
+        start = min(starts or ends)
+        end = max(ends or starts)
+
+        return self._format_date_range(
+            [start, end], include_time=include_time
+        )
+
+    def get_last_analyzed_date(self, model, include_time=False):
         analyzed_to = ""
         all_dates = []
         for analysis in model.Analyses:
@@ -442,10 +574,13 @@ class ReportView(object):
             if date_analyzed:
                 all_dates.append(date_analyzed)
         all_dates.sort()
+        formatter = (
+            self.to_localized_time if include_time else self.to_localized_date
+        )
         if len(all_dates) > 1:
-            analyzed_to = self.to_localized_date(all_dates[-1])
+            analyzed_to = formatter(all_dates[-1])
         if len(all_dates) == 1:
-            analyzed_to = self.to_localized_date(all_dates[0])
+            analyzed_to = formatter(all_dates[0])
         return analyzed_to
 
 
@@ -465,15 +600,10 @@ class SingleReportView(SRV, ReportView):
         return filter(api.is_uid, items.split(","))
 
     def get_coa_number(self, model=None):  # some coa's use the model attribute
-        kwargs = {"portal_type": "ARReport", "dry_run": True}
-        coa_num = generateUniqueId(self.context, **kwargs)
-        increment = 0 if int(coa_num.split("-")[-1]) == 1 else 1
+        model = model or self.model
         items = self.get_items()
-        if items:
-            increment += items.index(self.model.uid)
-        num = "{:05d}".format(int(coa_num.split("-")[-1]) + increment)
-        dry_run = coa_num.replace(coa_num.split("-")[-1], num)
-        return dry_run
+        offset = items.index(model.uid) if items and model.uid in items else 0
+        return get_coa_number(model.instance, offset=offset)
 
     def json_dumps(self, data):
         return json.dumps(data)
@@ -922,12 +1052,7 @@ class MultiReportView(MRV, ReportView):
         return json.loads(data)
 
     def get_coa_number(self):
-        kwargs = {"portal_type": "ARReport", "dry_run": True}
-        coa_num = generateUniqueId(self.context, **kwargs)
-        increment = 0 if int(coa_num.split("-")[-1]) == 1 else 1
-        num = "{:05d}".format(int(coa_num.split("-")[-1]) + increment)
-        dry_run = coa_num.replace(coa_num.split("-")[-1], num)
-        return dry_run
+        return get_coa_number(self.collection[0].instance)
 
     def get_pages(self, options):
         if options.get("orientation", "") == "portrait":
@@ -2155,12 +2280,7 @@ class MultiReportView(MRV, ReportView):
                 title = method.Title()
                 description = method.Description()
                 accredited = method.Accredited
-                # TODO:
-                # supplier = analysis.Method.getSupplier()
-                try:
-                    supplier = True if method["Supplier"] else False
-                except AttributeError:
-                    supplier = False
+                supplier = bool(get_method_supplier(method))
                 rec = {
                     "title": title,
                     "description": description,
