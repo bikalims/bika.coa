@@ -463,7 +463,7 @@
                   model/SamplePointTitle|nothing"/>
 
                 <td class="text-center" tal:content="
-                  point/getRegistrationNumber|nothing"/>
+                  python:view.get_registration_number(point)"/>
 
                 <td class="text-center">
                   <a tal:attributes="href model/absolute_url"

@@ -179,6 +179,16 @@ def is_out_of_range(
 
 
 class ReportView(object):
+
+    def get_registration_number(self, point):
+        from Acquisition import aq_base
+        if point is None:
+            return u""
+        getter = getattr(point, "getRegistrationNumber", None)
+        if callable(getter):
+            return getter() or u""
+        return getattr(aq_base(point), "registration_number", None) or u""
+
     def get_timeseries_result(self, model, analysis):
         """Return formatted result"""
         result = model.get_formatted_result(analysis)

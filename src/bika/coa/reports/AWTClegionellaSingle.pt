@@ -293,7 +293,7 @@
           <tr>
             <td class="label" i18n:translate="">Registration Number</td>
             <td tal:condition="python:model.getSamplePoint()">
-                <span tal:content="python:model.getSamplePoint().getRegistrationNumber()"/>
+                <span tal:content="python:view.get_registration_number(model.getSamplePoint())"/>
             </td>
             <td class="label" i18n:translate="">Incubated From</td>
             <td tal:content="python:view.get_incubatedfrom(model)"></td>
