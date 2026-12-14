@@ -1,0 +1,17 @@
+<configure
+        xmlns="http://namespaces.zope.org/zope"
+        xmlns:plone="http://namespaces.plone.org/plone"
+        xmlns:meta="http://namespaces.zope.org/meta"
+        i18n_domain="bika.coa">
+
+  <include package="plone.behavior" file="meta.zcml" />
+    <plone:behavior
+      title="Extended Results Report"
+      name="extended_resultsreport"
+      description="Behavior to extend Results Report for BIKA COAs"
+      provides=".arreport.IExtendedResultsReport"
+      factory=".arreport.ExtendedResultsReport"
+      marker=".arreport.IExtendedResultsReportMarker"
+      />
+
+</configure>

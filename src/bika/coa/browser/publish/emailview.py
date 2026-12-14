@@ -22,6 +22,7 @@ import six
 from Products.Five.browser.pagetemplatefile import ViewPageTemplateFile
 from collections import OrderedDict
 from zope.interface import implements
+from bika.coa.extenders.arreport import get_report_csv
 from zope.publisher.interfaces import IPublishTraverse
 
 from bika.lims import api
@@ -112,9 +113,12 @@ class EmailView(EV):
                 if csv_found is True:
                     continue
 
-                if self.email_csv_report_enabled and report.csv:
-                    filename = report.csv.filename
-                    filedata = report.csv.data
+                if not self.email_csv_report_enabled():
+                    continue
+                csv_file = get_report_csv(report)
+                if csv_file:
+                    filename = csv_file.filename
+                    filedata = csv_file.data
                     attachments.append(
                         mailapi.to_email_attachment(
                             filedata, filename, mime_type="text/csv"
@@ -147,10 +151,8 @@ class EmailView(EV):
             if "Single" in report.metadata["template"] or csv_found:
                 continue
 
-            csv_report = getattr(report, "csv", None)
-            # Keep this in sync with ``email_attachments``: this method is
-            # intentionally used as a boolean attribute by the existing view.
-            if self.email_csv_report_enabled and csv_report:
+            csv_report = get_report_csv(report)
+            if self.email_csv_report_enabled() and csv_report:
                 files.append(csv_report)
                 csv_found = True
 

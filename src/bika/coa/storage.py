@@ -3,6 +3,7 @@
 from plone.namedfile.file import NamedBlobFile
 
 from bika.lims import api
+from bika.coa.extenders.arreport import IExtendedResultsReport
 from bika.coa.idserver import get_coa_number
 from senaite.impress import logger
 from senaite.impress.decorators import synchronized
@@ -14,54 +15,23 @@ class PdfReportStorageAdapter(PRSA):
     """
 
     def store(self, pdf, html, uids, metadata=None, csv_text=None, coa_num=""):
-        """Store the PDF
-
-        :param pdf: generated PDF report (binary)
-        :param html: report HTML (string)
-        :param csv: report CSV (string)
-        :param uids: UIDs of the objects contained in the PDF
-        :param metadata: dict of metadata to store
-        """
-
-        if metadata is None:
-            metadata = {}
-
-        # get the contained objects
-        objs = map(api.get_object_by_uid, uids)
-
-        # handle primary object storage
-        items = sorted(objs, key=lambda item: item.ClientSampleID, reverse=True)
-        objs = [items[0]]
-
-        # generate the reports
-        reports = []
-        for obj in objs:
-            report = self.create_report(
-                obj, pdf, html, uids, metadata,
-                csv_text=csv_text, coa_num=coa_num)
-            reports.append(report)
-
-        return reports
+        """Store once per PDF and publish in the caller's transaction."""
+        samples = [api.get_object_by_uid(uid) for uid in uids]
+        if not samples or any(sample is None for sample in samples):
+            raise ValueError("A report requires valid samples")
+        primary = max(samples, key=lambda sample: sample.ClientSampleID or "")
+        report = self.create_report(
+            primary, pdf, html, uids, dict(metadata or {}),
+            csv_text=csv_text, coa_num=coa_num)
+        self.notify_stored([report])
+        return [report]
 
     @synchronized(max_connections=1)
     def create_report(self, parent, pdf, html, uids, metadata,
                       csv_text=None, coa_num=""):
-        """Create a new report object
-
-        NOTE: We limit the creation of reports to 1 to avoid conflict errors on
-              simultaneous publication. The transaction is committed once for
-              all reports in the store() method using savepoints for rollback
-              capability.
-
-        :param parent: parent object where to create the report inside
-        :returns: ResultsReport
-        """
-
+        """Create the report without resetting earlier work in this request."""
         parent_id = api.get_id(parent)
         logger.info("Create Report for {} ...".format(parent_id))
-
-        # Manually update the view on the database to avoid conflict errors
-        parent._p_jar.sync()
 
         if not coa_num:
             coa_num = self.get_coa_number()
@@ -73,26 +43,19 @@ class PdfReportStorageAdapter(PRSA):
             filename=api.safe_unicode(pdf_filename),
             contentType="application/pdf"
         )
-        # Convert CSV binary data to NamedBlobFile
-        csv_filename = "{}.csv".format(coa_num)
-        csv_blob = NamedBlobFile(
-            data=csv_text,
-            filename=api.safe_unicode(csv_filename),
-            contentType="text/csv"
-        )
-
-        # Create the report object
-        # Field setters are called automatically by api.create(), including
-        # UIDReferenceField.set() which creates backreferences via event
-        # handler
         report = api.create(
             parent,
             "ResultsReport",
             sample=api.get_uid(parent),
             contained_samples=uids if uids else [],
             pdf=pdf_blob,
-            csv=csv_blob,
             metadata=metadata if metadata else {})
+
+        if csv_text is not None:
+            IExtendedResultsReport(report).csv = NamedBlobFile(
+                data=csv_text,
+                filename=api.safe_unicode("{}.csv".format(coa_num)),
+                contentType="text/csv")
 
         logger.info("Create Report for {} [DONE]".format(parent_id))
 

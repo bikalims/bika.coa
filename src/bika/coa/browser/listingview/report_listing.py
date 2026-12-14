@@ -4,6 +4,7 @@ import collections
 from ZODB.POSException import POSKeyError
 from zope.component import adapts
 from zope.interface import implements
+from bika.coa.extenders.arreport import get_report_csv
 
 from bika.lims import api
 from bika.lims.utils import get_link
@@ -84,6 +85,6 @@ class ReportsListingViewAdapter(object):
         """Get the report csv
         """
         try:
-            return obj.csv
+            return get_report_csv(obj)
         except (POSKeyError, TypeError, AttributeError):
             return None
