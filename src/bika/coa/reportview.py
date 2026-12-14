@@ -37,12 +37,6 @@ from senaite.impress.analysisrequest.model import SuperModel as SM
 from senaite.impress.analysisrequest.reportview import MultiReportView as MRV
 from senaite.impress.analysisrequest.reportview import SingleReportView as SRV
 
-try:
-    from senaite.timeseries.utils import format_timeseries
-    from senaite.timeseries.browser.results import get_timeseries_analyses
-except Exception:
-    pass
-
 
 LOGO = "/++plone++bika.coa.static/images/bikalimslogo.png"
 qc_list = []
@@ -188,20 +182,6 @@ class ReportView(object):
         if callable(getter):
             return getter() or u""
         return getattr(aq_base(point), "registration_number", None) or u""
-
-    def get_timeseries_result(self, model, analysis):
-        """Return formatted result"""
-        result = model.get_formatted_result(analysis)
-        formatted = format_timeseries(analysis, result)
-        return formatted
-
-    def get_timeseries_visible_columns(self, model, analysis):
-        """Return the list if columns that are visible"""
-        if analysis.ResultOptionsType != "timeseries":
-            return []
-        return [
-            i for i in analysis.TimeSeriesColumns if i["ColumnHide"] != "on"
-        ]
 
     def get_formatted_uncertainty(self, analysis):
         setup = api.get_setup()
@@ -814,8 +794,7 @@ class SingleReportView(SRV, ReportView):
         return row_data
 
     def split_categories(self, model):
-        ans = self.get_analyses_by(model)
-        analyses = filter(lambda a: a.getResultType() != "timeseries", ans)
+        analyses = list(self.get_analyses_by(model))
         categories = []
         for analysis in analyses:
             if analysis.Category not in categories:
@@ -1024,24 +1003,6 @@ class SingleReportView(SRV, ReportView):
         address1 = ", ".join(address_lst)
         address2 = ", ".join(address_lst2)
         return [address1, address2]
-
-    def can_plot(self, model):
-        """Returns True/False if the graph can be plotted"""
-        can_plot = False
-        analyses = get_timeseries_analyses(model)
-        for obj in analyses:
-            if not hasattr(obj, "TimeSeriesColumns"):
-                continue
-
-            for col in obj.TimeSeriesColumns:
-                if not col.get("ColumnHide"):
-                    can_plot = True
-                    break
-
-            if can_plot:
-                break
-
-        return can_plot
 
 
 class MultiReportView(MRV, ReportView):
