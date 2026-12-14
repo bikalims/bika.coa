@@ -11,7 +11,6 @@
           report_images python:view.get_report_images();
           styles python:view.get_coa_styles();
           coa_num view/get_coa_number;
-          accreditation_logo_url python:view.get_accreditation_logo_url();
           footer python:view.get_footer_text();
           report_options python:options.get('report_options', {});
           attachments_per_row python:int(report_options.get('attachments_per_row', 2));
@@ -196,12 +195,12 @@
             </div>
             <div class="text-left"
                  tal:define="accredited laboratory/LaboratoryAccredited;
-                             accreditation_logo laboratory/AccreditationBodyLogo;
+                             accreditation_logo view/get_accreditation_logo_url;
                              accreditation_ref laboratory/AccreditationReference;"
                  tal:condition="accredited">
               <img class="img-fluid"
-                   tal:condition="accreditation_logo_url"
-                   tal:attributes="src accreditation_logo_url;style styles/ac_styles"/>
+                   tal:condition="accreditation_logo"
+                   tal:attributes="src accreditation_logo;style styles/ac_styles"/>
               <img class="img-fluid"
                    tal:condition="not:accreditation_logo"
                    tal:attributes="src python:view.get_resource_url('AccreditationBodyLogo.png', prefix='bika.lims.images');style styles/ac_styles"/>
