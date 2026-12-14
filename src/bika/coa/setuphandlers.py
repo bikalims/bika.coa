@@ -4,7 +4,7 @@ from Products.CMFCore.utils import getToolByName
 from bika.coa import PRODUCT_NAME
 from bika.coa import PROFILE_ID
 from bika.coa import logger
-from bika.lims import api
+from plone.dexterity.schema import SCHEMA_CACHE
 
 
 def pre_install(portal_setup):
@@ -51,11 +51,14 @@ def add_results_report_extras_behavior(portal):
     type_name = 'ResultsReport'
     behavior_name = 'bika.coa.extenders.arreport.IExtendedResultsReport'
 
-    fti = api.get_tool('portal_types')[type_name]
+    fti = getToolByName(portal, "portal_types")[type_name]
     behaviors = list(fti.behaviors)
     if behavior_name not in behaviors:
         behaviors.append(behavior_name)
         fti.behaviors = tuple(behaviors)
+    # Reports may already have cached their interfaces during core migration.
+    # Refresh once, even if an earlier step already updated the FTI.
+    SCHEMA_CACHE.invalidate(fti)
 
 
 def add_method_supplier_behavior(portal):

@@ -17,6 +17,7 @@ from plone.app.testing import FunctionalTesting
 from plone.app.testing import PloneSandboxLayer
 from plone.app.testing import setRoles
 from plone.app.testing import TEST_USER_ID
+from plone.dexterity.schema import SCHEMA_CACHE
 from senaite.core.migration.migrator import ContentMigrator
 from senaite.core.tests.layers import BASE_LAYER_FIXTURE
 
@@ -116,6 +117,7 @@ class TestReports(unittest.TestCase):
     def test_migrate_csv(self):
         from Products.Archetypes.annotations import AT_ANN_STORAGE
         from plone.app.blob.field import BlobWrapper
+        from plone.namedfile.file import NamedBlobFile
         from ZODB.blob import Blob
 
         sample = self.sample("D")
@@ -135,6 +137,25 @@ class TestReports(unittest.TestCase):
         src = Legacy()
         src.__annotations__ = {AT_ANN_STORAGE + "-CSV": wrapper}
         ContentMigrator(src, report).copy_attributes(src, report)
+
+        # The former core results-report upgrade wrote directly to target.csv.
+        migrated = self.store([self.sample("F")], csv=None)
+        ContentMigrator(src, migrated).copy_attributes(src, migrated)
+        migrated.csv = NamedBlobFile(
+            data=b"core,7", filename=u"core.csv", contentType="text/csv")
+
+        # Core has migrated the report before COA enables its CSV behavior.
+        fti = self.portal.portal_types["ResultsReport"]
+        original = fti.behaviors
+        self.addCleanup(SCHEMA_CACHE.invalidate, fti)
+        self.addCleanup(setattr, fti, "behaviors", original)
+        behavior_name = IExtendedResultsReport.__identifier__
+        fti.behaviors = tuple(name for name in original
+                              if name != behavior_name)
+        SCHEMA_CACHE.invalidate(fti)
+        self.assertIsNone(IExtendedResultsReport(report, None))
+        self.assertIsNone(IExtendedResultsReport(migrated, None))
+
         upgrade(self.portal.portal_setup)
         behavior = IExtendedResultsReport(report)
         self.assertEqual(b"legacy,5", behavior.csv.data)
@@ -142,6 +163,10 @@ class TestReports(unittest.TestCase):
         behavior.csv = b"newer"
         upgrade(self.portal.portal_setup)
         self.assertEqual(b"newer", behavior.csv.data)
+        existing = IExtendedResultsReport(migrated).csv
+        self.assertEqual(b"core,7", existing.data)
+        self.assertEqual(u"core.csv", existing.filename)
+        self.assertEqual("text/csv", existing.contentType)
         self.assertEqual(uid, report.UID())
         self.assertEqual(b"%PDF-test", report.pdf.data)
         self.assertEqual(sample.UID(), report.getSample().UID())
