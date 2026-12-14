@@ -207,12 +207,12 @@
       </div>
       <div class="col-4 accreditation-logo text-right"
           tal:define="accredited laboratory/LaboratoryAccredited;
-                      accreditation_logo laboratory/AccreditationBodyLogo"
+                      accreditation_logo view/get_accreditation_logo_url"
           tal:condition="accredited">
           <img class="img-fluid"
               style="max-width:200px;"
               tal:condition="accreditation_logo"
-              tal:attributes="src accreditation_logo/absolute_url"/>
+              tal:attributes="src accreditation_logo"/>
           <img class="img-fluid"
               style="max-width:200px;"
               tal:condition="not:accreditation_logo"
