@@ -23,6 +23,20 @@ class LogoView(object):
 class TestReportLogos(unittest.TestCase):
     layer = BASE_TESTING
 
+    def test_logo_registry_records(self):
+        from Products.GenericSetup.tests.common import DummyImportContext
+        from plone.app.registry.exportimport.handler import RegistryImporter
+        from plone.registry import Registry
+        registry = Registry()
+        path = resource_filename("bika.coa", "profiles/default/registry.xml")
+        with open(path, "rb") as stream:
+            context = DummyImportContext(self.layer["portal"], purge=False)
+            RegistryImporter(registry, context).importDocument(stream.read())
+        for name, height in (("senaite.coa_logo_styles", "68px"),
+                             ("senaite.coa_logo_accredition_styles", "48px")):
+            self.assertEqual(registry[name], {"height": height})
+            self.assertIsNone(registry.records[name].field.interfaceName)
+
     def test_accreditation_blocks(self):
         folder = resource_filename("bika.coa", "reports")
         checked = []

@@ -11,7 +11,7 @@
     </record>
 
   <!-- COA Logo CSS Styles -->
-  <record name="senaite.coa_logo_styles" interface="Products.CMFPlone.interfaces.controlpanel.ISiteSchema" field="coa_logo_styles">
+  <record name="senaite.coa_logo_styles">
     <field type="plone.registry.field.Dict">
       <title>Logo CSS</title>
       <description>CSS styles for the coa logo</description>
@@ -24,7 +24,7 @@
   </record>
 
   <!-- COA Accreditation Logo CSS Styles -->
-  <record name="senaite.coa_logo_accredition_styles" interface="Products.CMFPlone.interfaces.controlpanel.ISiteSchema" field="coa_logo_accredition_styles">
+  <record name="senaite.coa_logo_accredition_styles">
     <field type="plone.registry.field.Dict">
       <title>Logo CSS</title>
       <description>CSS styles for the coa accreditation logo</description>
