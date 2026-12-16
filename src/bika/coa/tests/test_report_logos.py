@@ -26,16 +26,29 @@ class TestReportLogos(unittest.TestCase):
     def test_logo_registry_records(self):
         from Products.GenericSetup.tests.common import DummyImportContext
         from plone.app.registry.exportimport.handler import RegistryImporter
-        from plone.registry import Registry
-        registry = Registry()
+        from bika.coa.reportview import MultiReportView, SingleReportView
+        portal = self.layer["portal"]
+        request = self.layer["request"]
+        registry = portal.portal_registry
         path = resource_filename("bika.coa", "profiles/default/registry.xml")
         with open(path, "rb") as stream:
-            context = DummyImportContext(self.layer["portal"], purge=False)
+            context = DummyImportContext(portal, purge=False)
             RegistryImporter(registry, context).importDocument(stream.read())
         for name, height in (("senaite.coa_logo_styles", "68px"),
                              ("senaite.coa_logo_accredition_styles", "48px")):
             self.assertEqual(registry[name], {"height": height})
             self.assertIsNone(registry.records[name].field.interfaceName)
+
+        views = (SingleReportView(portal, request), MultiReportView([], request))
+        for logo, accreditation in (("68px", "48px"), ("83px", "39px")):
+            if logo == "83px":
+                registry["senaite.coa_logo_styles"] = {"height": logo}
+                registry["senaite.coa_logo_accredition_styles"] = {
+                    "height": accreditation}
+            for view in views:
+                styles = view.get_coa_styles()
+                self.assertIn("height:%s;" % logo, styles["logo_styles"])
+                self.assertIn("height:%s;" % accreditation, styles["ac_styles"])
 
     def test_accreditation_blocks(self):
         folder = resource_filename("bika.coa", "reports")
