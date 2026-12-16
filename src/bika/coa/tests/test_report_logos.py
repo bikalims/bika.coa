@@ -56,3 +56,30 @@ class TestReportLogos(unittest.TestCase):
                              path)
             checked.append(path)
         self.assertTrue(checked)
+
+    def test_toolbar_logo_priority(self):
+        from bika.coa.reportview import MultiReportView, SingleReportView
+        from plone.formwidget.namedfile.converter import b64encode_file
+        from senaite.core.browser.globals.sitelogo import get_site_logo_version
+
+        portal = self.layer["portal"]
+        request = self.layer["request"]
+        registry = portal.portal_registry
+        key = "senaite.toolbar_logo"
+        base = portal.absolute_url()
+        default = base + "/++plone++bika.ui.static/assets/images/bikalimslogo.jpg"
+        views = (MultiReportView([], request), SingleReportView(portal, request))
+        portal.setup.setSiteLogo(None)
+        for value in (u"/++plone++senaite.core.static/images/senaite.svg", u""):
+            registry[key] = value
+            for view in views:
+                self.assertEqual(view.get_toolbar_logo(), default)
+        registry[key] = u"/custom.jpg"
+        for view in views:
+            self.assertEqual(view.get_toolbar_logo(), base + "/custom.jpg")
+        logo = b64encode_file("lab.jpg", "lab logo")
+        portal.setup.setSiteLogo(logo)
+        for view in views:
+            self.assertEqual(view.get_toolbar_logo(),
+                             base + "/@@site-logo/lab.jpg?v=" +
+                             get_site_logo_version(logo))

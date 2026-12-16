@@ -35,4 +35,11 @@
      handler="bika.coa.upgrade.v02_07_01.upgrade"
      profile="bika.coa:default"/>
 
+ <genericsetup:upgradeStep
+     title="Restore legacy CSV files on Results Reports"
+     source="2.7.1"
+     destination="2.7.2"
+     handler="bika.coa.upgrade.v02_07_02.upgrade"
+     profile="bika.coa:default"/>
+
 </configure>

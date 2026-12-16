@@ -1,6 +1,6 @@
 from AccessControl import ClassSecurityInfo
 from Products.CMFCore import permissions
-from Products.CMFPlone.utils import safe_hasattr
+from Acquisition import aq_base
 from plone.autoform.interfaces import IFormFieldProvider
 from plone.namedfile.field import NamedBlobFile as NamedBlobFileField
 from plone.namedfile.file import NamedBlobFile
@@ -48,64 +48,30 @@ class ExtendedResultsReport(object):
     def __init__(self, context):
         self.context = context
 
-    @property
-    def csv(self):
-        if safe_hasattr(self.context, 'csv'):
-            return self.context.csv
-        return None
-
-    @security.protected(permissions.View)
-    def getRawCSV(self):
-        accessor = self.accessor("csv", raw=True)
-        return accessor(self)
-
     @security.protected(permissions.View)
     def getCSV(self):
-        accessor = self.accessor("csv")
-        return accessor(self)
+        return getattr(aq_base(self.context), "csv", None)
+
+    getRawCSV = getCSV
 
     @security.protected(permissions.ModifyPortalContent)
     def setCSV(self, value):
-        """Set PDF content
-
-        Accepts:
-        - NamedBlobFile instance (used as-is)
-        - Raw binary data (auto-converts to NamedBlobFile with default name)
-        - Dict with 'data', 'filename', 'contentType' keys
-        """
-        mutator = self.mutator("csv")
-
-        if value is None:
-            mutator(self, None)
-            return
-
-        # If already a NamedBlobFile, use as-is
-        if isinstance(value, NamedBlobFile):
-            mutator(self, value)
-            return
-
-        # If it's a dict, extract components
+        """Use the behaviour field and retain the existing storage location."""
+        if isinstance(value, bytes):
+            value = {"data": value}
         if isinstance(value, dict):
-            data = value.get("data")
-            filename = value.get("filename", u"report.csv")
-            content_type = value.get("contentType", "text/csv")
-        # If it's raw bytes/string, use defaults
-        elif isinstance(value, (bytes, str)):
-            data = value
-            filename = u"report.csv"
-            content_type = "text/csv"
-        else:
-            raise ValueError(
-                "CSV value must be NamedBlobFile, bytes, or dict")
+            value = NamedBlobFile(
+                data=value["data"],
+                filename=api.safe_unicode(value.get("filename") or "report.csv"),
+                contentType=value.get("contentType") or "text/csv")
+        field = IExtendedResultsReport["csv"]
+        field.validate(value)
+        field.set(self.context, value)
 
-        # Create NamedBlobFile instance
-        csv_blob = NamedBlobFile(
-            data=data,
-            filename=api.safe_unicode(filename),
-            contentType=content_type
-        )
+    csv = property(getCSV, setCSV)
+    CSV = csv
 
-        mutator(self, csv_blob)
 
-    # BBB: AT schema field property
-    CSV = property(getCSV, setCSV)
+def get_report_csv(report):
+    behavior = IExtendedResultsReport(report, None)
+    return behavior.csv if behavior is not None else None

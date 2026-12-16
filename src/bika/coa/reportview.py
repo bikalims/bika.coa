@@ -4,6 +4,7 @@ from operator import attrgetter
 from DateTime import DateTime
 from Products.Archetypes.public import DisplayList
 from plone import api as ploneapi
+from plone.formwidget.namedfile.converter import b64decode_file
 from plone.registry.interfaces import IRegistry
 from zope.component import getUtility
 from zope.component._api import getAdapters
@@ -33,6 +34,10 @@ from bika.lims.workflow import getTransitionUsers
 
 from senaite.app.supermodel import SuperModel
 from senaite.core.api import geo
+from senaite.core.browser.globals.sitelogo import get_site_logo
+from senaite.core.browser.globals.sitelogo import get_site_logo_version
+from senaite.core.browser.viewlets.toolbar import LOGO as SENAITE_LOGO
+from senaite.impress.decorators import returns_super_model
 from senaite.impress.analysisrequest.model import SuperModel as SM
 from senaite.impress.analysisrequest.reportview import MultiReportView as MRV
 from senaite.impress.analysisrequest.reportview import SingleReportView as SRV
@@ -44,7 +49,7 @@ except Exception:
     pass
 
 
-LOGO = "/++plone++bika.coa.static/images/bikalimslogo.png"
+LOGO = "/++plone++bika.ui.static/assets/images/bikalimslogo.jpg"
 qc_list = []
 
 
@@ -179,6 +184,16 @@ def is_out_of_range(
 
 
 class ReportView(object):
+
+    def get_registration_number(self, point):
+        from Acquisition import aq_base
+        if point is None:
+            return u""
+        getter = getattr(point, "getRegistrationNumber", None)
+        if callable(getter):
+            return getter() or u""
+        return getattr(aq_base(point), "registration_number", None) or u""
+
     def get_timeseries_result(self, model, analysis):
         """Return formatted result"""
         result = model.get_formatted_result(analysis)
@@ -194,7 +209,7 @@ class ReportView(object):
         ]
 
     def get_formatted_uncertainty(self, analysis):
-        setup = api.get_setup()
+        setup = api.get_senaite_setup()
         sciformat = int(setup.getScientificNotationReport())
         decimalmark = setup.getDecimalMark()
         uncertainty = format_uncertainty(
@@ -267,15 +282,17 @@ class ReportView(object):
         return datum
 
     def get_toolbar_logo(self):
-        registry = getUtility(IRegistry)
-        portal_url = self.portal_url
-        try:
-            logo = registry["senaite.toolbar_logo"]
-        except (AttributeError, KeyError):
+        """Prefer the DX site logo, then custom branding, then Bika LIMS."""
+        site_logo = get_site_logo()
+        if site_logo:
+            filename, _ = b64decode_file(site_logo)
+            return "{}/@@site-logo/{}?v={}".format(
+                self.portal_url, filename, get_site_logo_version(site_logo))
+
+        logo = getUtility(IRegistry).get("senaite.toolbar_logo")
+        if not logo or logo == SENAITE_LOGO:
             logo = LOGO
-        if not logo:
-            logo = LOGO
-        return portal_url + logo
+        return self.portal_url + logo
 
     def get_coa_styles(self):
         registry = getUtility(IRegistry)
@@ -283,7 +300,7 @@ class ReportView(object):
         try:
             ac_style = registry["senaite.coa_logo_accredition_styles"]
         except (AttributeError, KeyError):
-            styles["ac_styles"] = "max-height:68px;"
+            ac_style = {"max-height": "68px"}
         css = map(
             lambda ac_style: "{}:{};".format(*ac_style), ac_style.items()
         )
@@ -293,7 +310,7 @@ class ReportView(object):
         try:
             logo_style = registry["senaite.coa_logo_styles"]
         except (AttributeError, KeyError):
-            styles["logo_styles"] = "height:15px;"
+            logo_style = {"height": "15px"}
         css = map(
             lambda logo_style: "{}:{};".format(*logo_style), logo_style.items()
         )
@@ -584,7 +601,16 @@ class ReportView(object):
         return analyzed_to
 
 
-class SingleReportView(SRV, ReportView):
+class DXSetupMixin(object):
+    """Expose the current Setup via the Impress template model."""
+
+    @property
+    @returns_super_model
+    def setup(self):
+        return api.get_senaite_setup()
+
+
+class SingleReportView(DXSetupMixin, SRV, ReportView):
     """View for Bika COA Single Reports"""
 
     def get_items(self):
@@ -896,7 +922,7 @@ class SingleReportView(SRV, ReportView):
 
         # Scientific notation?
         # Get the default precision for scientific notation
-        setup = api.get_setup()
+        setup = api.get_senaite_setup()
         sciformat = int(setup.getScientificNotationReport())
         threshold = analysis.getExponentialFormatPrecision()
         precision = analysis.getPrecision()
@@ -938,7 +964,7 @@ class SingleReportView(SRV, ReportView):
 
         # Scientific notation?
         # Get the default precision for scientific notation
-        setup = api.get_setup()
+        setup = api.get_senaite_setup()
         sciformat = int(setup.getScientificNotationReport())
         threshold = analysis.getExponentialFormatPrecision()
         precision = analysis.getPrecision()
@@ -1034,7 +1060,7 @@ class SingleReportView(SRV, ReportView):
         return can_plot
 
 
-class MultiReportView(MRV, ReportView):
+class MultiReportView(DXSetupMixin, MRV, ReportView):
     """View for Bika COA Multi Reports"""
 
     def __init__(self, collection, request):
@@ -1337,7 +1363,7 @@ class MultiReportView(MRV, ReportView):
 
     def get_zlabs_body(self):
         eligible_analysis_services = (
-            api.get_setup().bika_analysisservices.values()
+            api.get_bika_setup().bika_analysisservices.values()
         )
         analysis_Ids_list = ["Analysis"]
         methods_list = ["Method"]

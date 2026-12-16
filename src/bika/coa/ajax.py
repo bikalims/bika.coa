@@ -3,6 +3,7 @@
 import csv
 import os
 import StringIO
+import transaction
 from bika.coa import logger
 from bika.lims import api
 from DateTime import DateTime
@@ -129,7 +130,7 @@ class AjaxPublishView(AP):
 
         # split the html per report
         # NOTE: each report is an instance of <bs4.Tag>
-        html_reports = publisher.parse_reports(html)
+        html_reports = list(publisher.parse_reports(html))
 
         # generate a PDF for each HTML report
         pdf_reports = map(publisher.write_pdf, html_reports)
@@ -158,7 +159,7 @@ class AjaxPublishView(AP):
             csv_report = self.create_zlabs_csv_report(samples, coa_num)
             csv_reports = [csv_report for i in range(len(pdf_reports))]
         elif template == "bika.hydrochem:HydroChemSystemsMulti.pt":
-            csv_reports = [""]
+            csv_reports = [""] * len(pdf_reports)
         elif template == "bika.cannabis:CannabisUSMulti.pt":
             csv_report = self.create_csv_reports_cannabis(samples, coa_num)
             csv_reports = [csv_report for i in range(len(pdf_reports))]
@@ -182,37 +183,34 @@ class AjaxPublishView(AP):
         # get the storage multi-adapter to save the generated PDFs
         storage = getMultiAdapter((self.context, self.request), IPdfReportStorage)
 
-        report_groups = []
-        for pdf, html, csv_text, uids in zip(
-            pdf_reports, html_reports, csv_reports, report_uids
-        ):
-            # ensure we have valid UIDs here
-            uids = filter(api.is_uid, uids)
-            # convert the bs4.Tag back to pure HTML
-            html = publisher.to_html(html)
-            # BBB: inject contained UIDs into metadata
-            metadata["contained_requests"] = uids
-            # store the report(s)
-            objs = storage.store(
-                pdf, html, uids, metadata=metadata, csv_text=csv_text, coa_num=coa_num
-            )
-            # append the generated reports to the list
-            report_groups.append(objs)
+        return self.store_reports(storage, publisher, pdf_reports, html_reports,
+                                  csv_reports, report_uids, metadata, coa_num,
+                                  action)
 
-        # Fixed LIMS-3288 - send one email with multiple attache
-        report_groups = [[a[0] for a in report_groups]]
-
-        # NOTE: The reports might be stored in multiple places (clients),
-        #       which makes it difficult to redirect to a single exit URL
-        #       based on the action the users clicked (save/email)
-        exit_urls = map(
-            lambda reports: self.get_exit_url_for(reports, action=action), report_groups
-        )
-
-        if not exit_urls:
-            return api.get_url(self.context)
-
-        return exit_urls[0]
+    def store_reports(self, storage, publisher, pdfs, htmls, csvs, groups,
+                      metadata, coa_num, action):
+        """Keep all attachments and workflow transitions atomic per request."""
+        if not pdfs or not len(pdfs) == len(htmls) == len(csvs) == len(groups):
+            raise ValueError("Incomplete report group")
+        # Impress catches exceptions in its AJAX dispatcher. Roll back here
+        # before it converts the exception to an HTTP error response.
+        checkpoint = transaction.savepoint(optimistic=True)
+        try:
+            reports = []
+            for pdf, html, csv_text, uids in zip(pdfs, htmls, csvs, groups):
+                uids = [uid for uid in uids if uid]
+                if not uids or not all(api.is_uid(uid) for uid in uids):
+                    raise ValueError("Invalid report sample UID")
+                number = html.find(attrs={"name": "coa_num"})
+                filename = number.text.strip() if number else coa_num
+                reports.extend(storage.store(
+                    pdf, publisher.to_html(html), uids,
+                    metadata=dict(metadata, contained_requests=uids),
+                    csv_text=csv_text, coa_num=filename))
+            return self.get_exit_url_for(reports, action=action)
+        except Exception:
+            checkpoint.rollback()
+            raise
 
     def create_batch_csv_reports(self, samples, coa_num):
         analyses = []
@@ -232,7 +230,7 @@ class AjaxPublishView(AP):
         # for the sample in question
         field_analyses = {}
         lab_analyses = {}
-        analysis_services = api.get_setup().bika_analysisservices.values()
+        analysis_services = api.get_bika_setup().bika_analysisservices.values()
 
         for AS in analysis_services:
             if not AS.getHidden():
@@ -393,7 +391,7 @@ class AjaxPublishView(AP):
         return all_samples_with_analyses, all_sample_ids
 
     def get_geochemistry_body(self, samples):
-        analysis_services_full_list = api.get_setup().bika_analysisservices.values()
+        analysis_services_full_list = api.get_bika_setup().bika_analysisservices.values()
         eligible_analysis_services = sorted(
             [item for item in analysis_services_full_list if item.getSortKey()],
             key=lambda x: x.getSortKey(),
@@ -456,7 +454,7 @@ class AjaxPublishView(AP):
         sample = samples[0]
         current_user = api.get_current_user()
         user = api.get_user_contact(current_user)
-        lab_obj = self.context.bika_setup.laboratory
+        lab_obj = api.get_senaite_setup().laboratory
         if not user:
             user = "{}".format(current_user.id)
         headers = []
@@ -690,7 +688,7 @@ class AjaxPublishView(AP):
         return analyzed_from, analyzed_to
 
     def get_zlabs_body(self):
-        analysis_services_full_list = api.get_setup().bika_analysisservices.values()
+        analysis_services_full_list = api.get_bika_setup().bika_analysisservices.values()
         eligible_analysis_services = sorted(
             [item for item in analysis_services_full_list if item.getSortKey()],
             key=lambda x: x.getSortKey(),
